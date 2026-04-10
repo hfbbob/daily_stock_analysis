@@ -1608,7 +1608,7 @@ class NotificationService(
                 try:
                     from src.config import get_config
                     engine = getattr(get_config(), "md2img_engine", "wkhtmltoimage")
-                except Exception:
+                except (ImportError, AttributeError):
                     engine = "wkhtmltoimage"
                 hint = (
                     "npm i -g markdown-to-file" if engine == "markdown-to-file"

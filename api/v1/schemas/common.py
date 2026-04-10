@@ -34,12 +34,14 @@ class HealthResponse(BaseModel):
     
     status: str = Field(..., description="服务状态", example="ok")
     timestamp: Optional[str] = Field(None, description="时间戳")
+    dependencies: Optional[dict] = Field(None, description="依赖组件状态")
     
     class Config:
         json_schema_extra = {
             "example": {
                 "status": "ok",
-                "timestamp": "2024-01-01T12:00:00"
+                "timestamp": "2024-01-01T12:00:00",
+                "dependencies": {"database": "ok", "config": "ok"}
             }
         }
 

@@ -9,8 +9,11 @@ single market.
 Fixes: https://github.com/ZhuLinsen/daily_stock_analysis/issues/644
 """
 
+import logging
 import re
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 def detect_market(stock_code: Optional[str]) -> str:
@@ -24,15 +27,19 @@ def detect_market(stock_code: Optional[str]) -> str:
 
     code = stock_code.strip().upper()
 
-    # HK stocks: HK00700, 00700.HK, or 5-digit pure numbers
+    # HK stocks: HK00700, 00700.HK (explicit HK prefix or .HK suffix)
+    # Note: .HK suffix already normalized by .upper() above
     if code.startswith("HK") or code.endswith(".HK"):
         return "hk"
-    lower = code.lower()
-    if lower.endswith(".hk"):
-        return "hk"
-    # 5-digit pure numbers are HK (A-shares are 6-digit)
+
+    # Bare 5-digit numbers used to be auto-detected as HK (A-shares are 6-digit),
+    # but this caused false positives. Log a warning and fall through to default.
     if code.isdigit() and len(code) == 5:
-        return "hk"
+        logger.debug(
+            "Bare 5-digit stock code '%s' detected — consider using explicit HK prefix "
+            "(e.g., HK%s or %s.HK) to avoid routing confusion.",
+            stock_code, code, code,
+        )
 
     # US stocks: 1-5 uppercase letters (AAPL, TSLA, GOOGL)
     # Also handles suffixed forms like BRK.B

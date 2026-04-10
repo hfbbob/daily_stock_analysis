@@ -27,6 +27,8 @@ def parse_json_field(value: Any) -> Any:
     if value is None:
         return None
     if isinstance(value, str):
+        if not value.strip():
+            return None
         try:
             return json.loads(value)
         except (json.JSONDecodeError, TypeError, ValueError):
@@ -77,6 +79,7 @@ def _safe_float(value: Any) -> Optional[float]:
                 return None
             if text.endswith("%"):
                 text = text[:-1].strip()
+                return float(text) / 100.0
             return float(text)
         return float(value)
     except (TypeError, ValueError):

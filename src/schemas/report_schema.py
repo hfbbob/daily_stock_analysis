@@ -9,9 +9,9 @@ Aligns with SYSTEM_PROMPT in src/analyzer.py.
 Uses Optional for lenient parsing; business-layer integrity checks are separate.
 """
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class PositionAdvice(BaseModel):
@@ -131,7 +131,7 @@ class AnalysisReportSchema(BaseModel):
     model_config = ConfigDict(extra="allow")  # Allow extra fields from LLM
 
     stock_name: Optional[str] = None
-    sentiment_score: Optional[int] = Field(None, ge=0, le=100)
+    sentiment_score: Optional[int] = Field(default=None, ge=0, le=100)
     trend_prediction: Optional[str] = None
     operation_advice: Optional[str] = None
     decision_type: Optional[str] = None
@@ -160,3 +160,62 @@ class AnalysisReportSchema(BaseModel):
 
     search_performed: Optional[bool] = None
     data_sources: Optional[str] = None
+
+    @field_validator("decision_type", mode="before")
+    @classmethod
+    def validate_decision_type(cls, v: Optional[str]) -> Optional[str]:
+        """Normalize decision_type to known values."""
+        if v is None:
+            return None
+        v_lower = v.strip().lower()
+        valid = {"buy", "sell", "hold", "watch"}
+        if v_lower in valid:
+            return v_lower
+        return v  # Pass through unknown values for lenient parsing
+
+    @field_validator("confidence_level", mode="before")
+    @classmethod
+    def validate_confidence_level(cls, v: Optional[str]) -> Optional[str]:
+        """Normalize confidence_level to known values."""
+        if v is None:
+            return None
+        v_lower = v.strip().lower()
+        valid = {"high", "medium", "low"}
+        if v_lower in valid:
+            return v_lower
+        return v  # Pass through unknown values for lenient parsing
+
+    @field_validator("sentiment_score", mode="before")
+    @classmethod
+    def validate_sentiment_score(cls, v: Optional[Any]) -> Optional[int]:
+        """Convert sentiment_score to int; Field(ge=0, le=100) handles range."""
+        if v is None or v == "":
+            return None
+        try:
+            return int(v)
+        except (ValueError, TypeError):
+            return None
+
+    @field_validator("stock_name")
+    @classmethod
+    def ensure_at_least_one_core_field(
+        cls, v: Optional[str], info
+    ) -> Optional[str]:
+        """Validate that at least one core field is not None."""
+        data = info.data
+        core_fields = [
+            data.get("sentiment_score"),
+            data.get("decision_type"),
+            data.get("confidence_level"),
+            data.get("analysis_summary"),
+        ]
+        # If all core fields are None and we have a stock_name, that's still OK
+        # (stock_name alone means we at least identified the stock)
+        # But if stock_name IS also None, check dashboard
+        if v is None and data.get("dashboard") is None and all(f is None for f in core_fields):
+            raise ValueError(
+                "At least one core field must be set: "
+                "stock_name, sentiment_score, decision_type, "
+                "confidence_level, analysis_summary, or dashboard"
+            )
+        return v

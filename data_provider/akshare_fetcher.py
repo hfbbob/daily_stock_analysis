@@ -27,6 +27,7 @@ import logging
 import os
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional, Dict, Any, List, Tuple
@@ -41,7 +42,7 @@ from tenacity import (
     before_sleep_log,
 )
 
-from patch.eastmoney_patch import eastmoney_patch
+from data_provider.eastmoney_session import _apply_global_patch
 from src.config import get_config
 from .base import BaseFetcher, DataFetchError, RateLimitError, STANDARD_COLUMNS, is_bse_code, is_st_stock, is_kc_cy_stock, normalize_stock_code
 from .realtime_types import (
@@ -60,6 +61,8 @@ logger = logging.getLogger(__name__)
 
 SINA_REALTIME_ENDPOINT = "hq.sinajs.cn/list"
 TENCENT_REALTIME_ENDPOINT = "qt.gtimg.cn/q"
+
+_AKSHARE_DOWNLOAD_TIMEOUT = 30
 
 
 # User-Agent 池，用于随机轮换
@@ -278,9 +281,13 @@ class AkshareFetcher(BaseFetcher):
         self.sleep_min = sleep_min
         self.sleep_max = sleep_max
         self._last_request_time: Optional[float] = None
-        # 东财补丁开启才执行打补丁操作
-        if get_config().enable_eastmoney_patch:
-            eastmoney_patch()
+        self._eastmoney_cleanup = None
+        cfg = get_config()
+        if cfg.enable_eastmoney_patch:
+            self._eastmoney_cleanup = _apply_global_patch(
+                delay_min=cfg.eastmoney_delay_min,
+                delay_max=cfg.eastmoney_delay_max,
+            )
     
     def _set_random_user_agent(self) -> None:
         """
@@ -407,15 +414,21 @@ class AkshareFetcher(BaseFetcher):
 
         try:
             import time as _time
+            import akshare as ak
             api_start = _time.time()
 
-            df = ak.stock_zh_a_hist(
-                symbol=stock_code,
-                period="daily",
-                start_date=start_date.replace('-', ''),
-                end_date=end_date.replace('-', ''),
-                adjust="qfq"
-            )
+            def _do_download():
+                return ak.stock_zh_a_hist(
+                    symbol=stock_code,
+                    period="daily",
+                    start_date=start_date.replace('-', ''),
+                    end_date=end_date.replace('-', ''),
+                    adjust="qfq"
+                )
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(_do_download)
+                df = future.result(timeout=_AKSHARE_DOWNLOAD_TIMEOUT)
 
             api_elapsed = _time.time() - api_start
 
@@ -425,6 +438,10 @@ class AkshareFetcher(BaseFetcher):
             else:
                 logger.warning(f"[API返回] ak.stock_zh_a_hist 返回空数据")
                 return pd.DataFrame()
+
+        except FuturesTimeoutError:
+            logger.warning(f"akshare stock_zh_a_hist timed out after {_AKSHARE_DOWNLOAD_TIMEOUT}s")
+            return pd.DataFrame()
 
         except Exception as e:
             error_msg = str(e).lower()

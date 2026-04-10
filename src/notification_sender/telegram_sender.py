@@ -13,12 +13,13 @@ import time
 import re
 
 from src.config import Config
+from . import RetryMixin
 
 
 logger = logging.getLogger(__name__)
 
 
-class TelegramSender:
+class TelegramSender(RetryMixin):
     
     def __init__(self, config: Config):
         """

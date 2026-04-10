@@ -51,7 +51,7 @@ except (ValueError, TypeError):
     )
     _EF_CALL_TIMEOUT = 30
 
-from patch.eastmoney_patch import eastmoney_patch
+from data_provider.eastmoney_session import _apply_global_patch
 from src.config import get_config
 from .base import BaseFetcher, DataFetchError, RateLimitError, STANDARD_COLUMNS,is_bse_code, is_st_stock, is_kc_cy_stock, normalize_stock_code
 from .realtime_types import (
@@ -266,9 +266,13 @@ class EfinanceFetcher(BaseFetcher):
         self.sleep_min = sleep_min
         self.sleep_max = sleep_max
         self._last_request_time: Optional[float] = None
-        # 东财补丁开启才执行打补丁操作
-        if get_config().enable_eastmoney_patch:
-            eastmoney_patch()
+        self._eastmoney_cleanup = None
+        cfg = get_config()
+        if cfg.enable_eastmoney_patch:
+            self._eastmoney_cleanup = _apply_global_patch(
+                delay_min=cfg.eastmoney_delay_min,
+                delay_max=cfg.eastmoney_delay_max,
+            )
 
     @staticmethod
     def _build_history_failure_message(

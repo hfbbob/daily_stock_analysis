@@ -21,12 +21,13 @@ from src.formatters import (
     chunk_content_by_max_bytes,
     format_feishu_markdown,
 )
+from . import RetryMixin
 
 
 logger = logging.getLogger(__name__)
 
 
-class FeishuSender:
+class FeishuSender(RetryMixin):
     
     def __init__(self, config: Config):
         """
@@ -177,18 +178,25 @@ class FeishuSender:
         prepared_content = self._apply_keyword_prefix(content)
         security_fields = self._build_security_fields()
 
-        def _post_payload(payload: Dict[str, Any]) -> bool:
+        def _do_request(payload: Dict[str, Any]) -> requests.Response:
             request_payload = dict(payload)
             request_payload.update(security_fields)
             logger.debug(f"飞书请求 URL: {self._feishu_url}")
             logger.debug(f"飞书请求 payload 长度: {len(prepared_content)} 字符")
 
-            response = requests.post(
+            return requests.post(
                 self._feishu_url,
                 json=request_payload,
                 timeout=30,
-                verify=self._webhook_verify_ssl
+                verify=self._webhook_verify_ssl,
             )
+
+        def _post_payload(payload: Dict[str, Any]) -> bool:
+            try:
+                response = self._send_with_retry(lambda: _do_request(payload))
+            except (requests.ConnectionError, requests.Timeout) as e:
+                logger.error(f"飞书请求失败: {e}")
+                return False
 
             logger.debug(f"飞书响应状态码: {response.status_code}")
             logger.debug(f"飞书响应内容: {response.text}")
@@ -202,12 +210,10 @@ class FeishuSender:
                 else:
                     error_msg = result.get('msg') or result.get('StatusMessage', '未知错误')
                     error_code = result.get('code') or result.get('StatusCode', 'N/A')
-                    logger.error(f"飞书返回错误 [code={error_code}]: {error_msg}")
-                    logger.error(f"完整响应: {result}")
+                    logger.error("飞书返回错误 [code=%s]: %s", error_code, error_msg)
                     return False
             else:
-                logger.error(f"飞书请求失败: HTTP {response.status_code}")
-                logger.error(f"响应内容: {response.text}")
+                logger.error("飞书请求失败: HTTP %s, body: %.200s", response.status_code, response.text)
                 return False
 
         # 1) 优先使用交互卡片（支持 Markdown 渲染）

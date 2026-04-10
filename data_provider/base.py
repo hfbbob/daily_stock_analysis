@@ -1511,7 +1511,7 @@ class DataFetcherManager:
         stock_code = normalize_stock_code(stock_code)
         if _market_tag(stock_code) != "cn":
             return []
-        for fetcher in self._fetchers:
+        for fetcher in self._get_fetchers_snapshot():
             if not hasattr(fetcher, "get_belong_board"):
                 continue
             try:
@@ -1626,7 +1626,7 @@ class DataFetcherManager:
                 except Exception as e:
                     logger.warning(f"[TickFlowFetcher] 获取指数行情失败: {e}")
 
-        for fetcher in self._fetchers:
+        for fetcher in self._get_fetchers_snapshot():
             try:
                 data = fetcher.get_main_indices(region=region)
                 if data:

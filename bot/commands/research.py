@@ -86,6 +86,11 @@ class ResearchCommand(BotCommand):
         if stock_code:
             question = f"[Stock: {stock_code}] {question}"
 
+        if len(question) > 2000:
+            return BotResponse.text_response(
+                f"⚠️ 研究问题过长（{len(question)}/2000 字符），请简化后重试。"
+            )
+
         # Run the research agent
         try:
             from src.agent.research import ResearchAgent

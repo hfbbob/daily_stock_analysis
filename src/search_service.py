@@ -204,7 +204,8 @@ class BaseSearchProvider(ABC):
         with self._state_lock:
             self._key_errors[key] = self._key_errors.get(key, 0) + 1
             error_count = self._key_errors[key]
-        logger.warning(f"[{self._name}] API Key {key[:8]}... 错误计数: {error_count}")
+        masked = f"{key[:4]}***{key[-4:]}" if len(key) > 10 else f"{key[:2]}***"
+        logger.warning(f"[{self._name}] API Key {masked} 错误计数: {error_count}")
     
     @abstractmethod
     def _do_search(self, query: str, api_key: str, max_results: int, days: int = 7) -> SearchResponse:
@@ -322,11 +323,15 @@ class TavilySearchProvider(BaseSearchProvider):
             if topic is not None:
                 search_kwargs["topic"] = topic
 
-            response = client.search(
-                **search_kwargs,
-            )
+            # Tavily client search with timeout protection
+            _TAVILY_TIMEOUT = 30
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=1) as _executor:
+                _future = _executor.submit(client.search, **search_kwargs)
+                response = _future.result(timeout=_TAVILY_TIMEOUT)
             
             # 记录原始响应到日志
+            logger.info(f"[Tavily] 搜索完成，query='{query}', 返回 {len(response.get('results', []))} 条结果")
             logger.info(f"[Tavily] 搜索完成，query='{query}', 返回 {len(response.get('results', []))} 条结果")
             logger.debug(f"[Tavily] 原始响应: {response}")
             
@@ -514,7 +519,18 @@ class SerpAPISearchProvider(BaseSearchProvider):
             }
             
             search = GoogleSearch(params)
-            response = search.get_dict()
+
+            @retry(
+                stop=stop_after_attempt(3),
+                wait=wait_exponential(multiplier=1, min=1, max=10),
+                retry=retry_if_exception_type(_SEARCH_TRANSIENT_EXCEPTIONS),
+                before_sleep=before_sleep_log(logger, logging.WARNING),
+                reraise=True,
+            )
+            def _execute_search():
+                return search.get_dict()
+
+            response = _execute_search()
             
             # 记录原始响应到日志
             logger.debug(f"[SerpAPI] 原始响应 keys: {response.keys()}")
@@ -1535,12 +1551,12 @@ class BraveSearchProvider(BaseSearchProvider):
             if country:
                 params["country"] = country
 
-            # 执行搜索（GET 请求）
-            response = requests.get(
+            # 执行搜索（GET 请求，带重试）
+            response = _get_with_retry(
                 self.API_ENDPOINT,
                 headers=headers,
                 params=params,
-                timeout=10
+                timeout=10,
             )
 
             # 检查HTTP状态码

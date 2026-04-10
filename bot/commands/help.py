@@ -44,9 +44,11 @@ class HelpCommand(BotCommand):
     def execute(self, message: BotMessage, args: List[str]) -> BotResponse:
         """执行帮助命令"""
         # 延迟导入避免循环依赖
-        from bot.dispatcher import get_dispatcher
-        
-        dispatcher = get_dispatcher()
+        try:
+            from bot.dispatcher import get_dispatcher
+            dispatcher = get_dispatcher()
+        except Exception:
+            return self._fallback_help()
         
         # 如果指定了命令名，显示该命令的详细帮助
         if args:
@@ -125,3 +127,18 @@ class HelpCommand(BotCommand):
             lines.append("")
         
         return "\n".join(lines)
+    
+    def _fallback_help(self) -> BotResponse:
+        lines = [
+            "📚 **股票分析助手 - 命令帮助**",
+            "",
+            "可用命令：",
+            "",
+            "• /analyze <股票代码> - 分析单只股票",
+            "• /market - 查看大盘复盘",
+            "• /batch - 批量分析自选股",
+            "• /help [命令名] - 显示帮助信息",
+            "• /status - 显示系统状态",
+            "",
+        ]
+        return BotResponse.markdown_response("\n".join(lines))

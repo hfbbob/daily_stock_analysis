@@ -60,8 +60,8 @@ class DingtalkPlatform(BotPlatform):
         3. 比对签名
         """
         if not self._app_secret:
-            logger.warning("[DingTalk] 未配置 app_secret，跳过签名验证")
-            return True
+            logger.warning("[DingTalk] 未配置 app_secret，拒绝请求")
+            return False
         
         timestamp = headers.get('timestamp', '')
         sign = headers.get('sign', '')

@@ -18,6 +18,7 @@ Daily Stock Analysis - FastAPI 后端服务入口
     python main.py --serve           # API 服务 + 执行分析
 """
 
+import os
 import logging
 
 from src.config import setup_env, get_config
@@ -48,7 +49,7 @@ if __name__ == "__main__":
 
     uvicorn.run(
         "server:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
+        host=os.getenv("WEBUI_HOST", "127.0.0.1"),
+        port=int(os.getenv("WEBUI_PORT", "8000")),
+        reload=os.getenv("DEBUG", "false").lower() == "true",
     )

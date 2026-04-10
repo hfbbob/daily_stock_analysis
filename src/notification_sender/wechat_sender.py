@@ -14,6 +14,7 @@ import time
 
 from src.config import Config
 from src.formatters import chunk_content_by_max_bytes
+from . import RetryMixin
 
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ logger = logging.getLogger(__name__)
 # WeChat Work image msgtype limit ~2MB (base64 payload)
 WECHAT_IMAGE_MAX_BYTES = 2 * 1024 * 1024
 
-class WechatSender:
+class WechatSender(RetryMixin):
     
     def __init__(self, config: Config):
         """
@@ -127,13 +128,20 @@ class WechatSender:
     def _send_wechat_message(self, content: str) -> bool:
         """发送企业微信消息"""
         payload = self._gen_wechat_payload(content)
-        
-        response = requests.post(
-            self._wechat_url,
-            json=payload,
-            timeout=10,
-            verify=self._webhook_verify_ssl
-        )
+
+        def _do_send():
+            return requests.post(
+                self._wechat_url,
+                json=payload,
+                timeout=10,
+                verify=self._webhook_verify_ssl,
+            )
+
+        try:
+            response = self._send_with_retry(_do_send)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            logger.error(f"发送企业微信消息失败: {e}")
+            return False
         
         if response.status_code == 200:
             result = response.json()
@@ -141,7 +149,8 @@ class WechatSender:
                 logger.info("企业微信消息发送成功")
                 return True
             else:
-                logger.error(f"企业微信返回错误: {result}")
+                logger.error("企业微信返回错误: errcode=%s, errmsg=%s",
+                             result.get('errcode'), result.get('errmsg', ''))
                 return False
         else:
             logger.error(f"企业微信请求失败: {response.status_code}")

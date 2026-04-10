@@ -16,6 +16,7 @@ YfinanceFetcher - 兜底数据源 (Priority 4)
 
 import csv
 import logging
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import datetime
 from io import StringIO
 from typing import Optional, List, Dict, Any
@@ -51,6 +52,8 @@ except (ImportError, ModuleNotFoundError):
 import os
 
 logger = logging.getLogger(__name__)
+
+_YFINANCE_DOWNLOAD_TIMEOUT = 30
 
 
 class YfinanceFetcher(BaseFetcher):
@@ -150,6 +153,16 @@ class YfinanceFetcher(BaseFetcher):
             logger.warning(f"无法确定股票 {code} 的市场，默认使用深市")
             return f"{code}.SZ"
 
+    def _download_yf_with_timeout(self, **kwargs) -> Optional[pd.DataFrame]:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            try:
+                import yfinance as yf
+                future = pool.submit(yf.download, **kwargs)
+                return future.result(timeout=_YFINANCE_DOWNLOAD_TIMEOUT)
+            except FuturesTimeoutError:
+                logger.warning(f"yfinance download timed out after {_YFINANCE_DOWNLOAD_TIMEOUT}s")
+                return None
+
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=30),
@@ -175,8 +188,8 @@ class YfinanceFetcher(BaseFetcher):
         logger.debug(f"调用 yfinance.download({yf_code}, {start_date}, {end_date})")
 
         try:
-            # 使用 yfinance 下载数据
-            df = yf.download(
+            # 使用 yfinance 下载数据 (带超时保护)
+            df = self._download_yf_with_timeout(
                 tickers=yf_code,
                 start=start_date,
                 end=end_date,
@@ -184,6 +197,9 @@ class YfinanceFetcher(BaseFetcher):
                 auto_adjust=True,  # 自动调整价格（复权）
                 multi_level_index=True
             )
+
+            if df is None:
+                raise DataFetchError(f"Yahoo Finance 下载超时 (30s)")
 
             # 筛选出 yf_code 的列, 避免多只股票数据混淆
             if isinstance(df.columns, pd.MultiIndex) and len(df.columns) > 1:

@@ -140,12 +140,16 @@ class CustomWebhookSender:
         if self._custom_webhook_bearer_token:
             headers['Authorization'] = f'Bearer {self._custom_webhook_bearer_token}'
         body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-        response = requests.post(url, data=body, headers=headers, timeout=timeout, verify=self._webhook_verify_ssl)
-        if response.status_code == 200:
-            return True
-        logger.error(f"自定义 Webhook 推送失败: HTTP {response.status_code}")
-        logger.debug(f"响应内容: {response.text[:200]}")
-        return False
+        try:
+            response = requests.post(url, data=body, headers=headers, timeout=timeout, verify=self._webhook_verify_ssl)
+            if response.status_code == 200:
+                return True
+            logger.error(f"自定义 Webhook 推送失败: HTTP {response.status_code}")
+            logger.debug(f"响应内容: {response.text[:200]}")
+            return False
+        except requests.RequestException as e:
+            logger.error(f"自定义 Webhook 请求异常: {e}")
+            return False
     
     def _build_custom_webhook_payload(self, url: str, content: str) -> dict:
         """

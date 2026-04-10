@@ -26,6 +26,10 @@ class RateLimiter:
     简单的频率限制器
 
     基于滑动窗口算法，限制每个用户的请求频率。
+
+    NOTE: This is an in-memory rate limiter. Multi-instance deployments
+    should use Redis or shared storage to enforce rate limits consistently
+    across replicas.
     """
 
     def __init__(self, max_requests: int = 10, window_seconds: int = 60):

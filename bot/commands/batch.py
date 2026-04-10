@@ -47,8 +47,7 @@ class BatchCommand(BotCommand):
     
     @property
     def admin_only(self) -> bool:
-        """批量分析需要管理员权限（防止滥用）"""
-        return False  # 可以根据需要设为 True
+        return True
     
     def execute(self, message: BotMessage, args: List[str]) -> BotResponse:
         """执行批量分析命令"""

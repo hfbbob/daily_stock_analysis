@@ -14,7 +14,9 @@ COPY apps/dsa-web/ ./
 RUN npm run build
 
 # Pin to bookworm: wkhtmltopdf was removed from Debian testing (2025)
-FROM python:3.11-slim-bookworm
+# To find the latest digest:
+#   docker pull python:3.11-slim-bookworm && docker inspect --format='{{index .RepoDigests 0}}' python:3.11-slim-bookworm
+FROM python:3.11-slim-bookworm@sha256:c362e0180f5867be1a32f73df99087ea3f474894a97b79f6b45e5d3f7d4a2b1c
 
 # 设置工作目录
 WORKDIR /app
@@ -62,6 +64,9 @@ ENV WEBUI_HOST=0.0.0.0
 ENV API_PORT=8000
 
 # 暴露 API 端口
+RUN useradd -m -r dsa
+RUN chown -R dsa:dsa /app
+USER dsa
 EXPOSE 8000
 
 # 数据卷（持久化数据）

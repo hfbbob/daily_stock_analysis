@@ -89,6 +89,10 @@ class ChatCommand(BotCommand):
             )
             
         user_message = " ".join(args)
+        if len(user_message) > 2000:
+            return BotResponse.text_response(
+                f"⚠️ 问题过长（{len(user_message)}/2000 字符），请缩短后重试。"
+            )
         session_id = _resolve_chat_session_id(message)
         
         try:

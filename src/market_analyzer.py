@@ -338,7 +338,7 @@ class MarketAnalyzer:
             return text
         start = match.end()
         # Find the next ### heading after this one
-        next_heading = re.search(r'\n###\s', text[start:])
+        next_heading = re.search(r'\n### ', text[start:])
         if next_heading:
             insert_pos = start + next_heading.start()
         else:
@@ -597,13 +597,21 @@ Output the report content directly, no extra commentary.
         """使用模板生成复盘报告（无大模型时的备选方案）"""
         mood_code = self.profile.mood_index_code
         # 根据 mood_index_code 查找对应指数
-        # cn: mood_code="000001"，idx.code 可能为 "sh000001"（以 mood_code 结尾）
+        # cn: mood_code="000001"，idx.code 可能为 "sh000001"（带交易所前缀）
+        # hk: mood_code="HSI"，idx.code 可能为 "hkHSI"
         # us: mood_code="SPX"，idx.code 直接为 "SPX"
+        # 修复：精确匹配，避免 "HK00001" 错误匹配 "00001"（原 endswith 无前缀校验）
+        _VALID_PREFIXES = ("sh", "sz", "hk", "bj")
         mood_index = next(
             (
                 idx
                 for idx in overview.indices
-                if idx.code == mood_code or idx.code.endswith(mood_code)
+                if idx.code == mood_code
+                or (
+                    idx.code.endswith(mood_code)
+                    and len(idx.code) > len(mood_code)
+                    and idx.code[:2].lower() in _VALID_PREFIXES
+                )
             ),
             None,
         )

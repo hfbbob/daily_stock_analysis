@@ -30,6 +30,11 @@ class AskCommand(BotCommand):
     """
 
     _MULTI_ANALYZE_TIMEOUT_S = 150.0
+    _SAFE_ID_RE = re.compile(r"[^a-zA-Z0-9_-]")
+
+    def _sanitize_session_part(self, value: str) -> str:
+        """Sanitize platform/user_id for session_id construction."""
+        return self._SAFE_ID_RE.sub("", value) or "unknown"
 
     @property
     def name(self) -> str:
@@ -238,7 +243,7 @@ class AskCommand(BotCommand):
 
             executor = build_agent_executor(config, skills=[skill_id] if skill_id else None)
             user_msg = self._build_user_message(code, skill_id, skill_text)
-            session_id = f"{message.platform}_{message.user_id}:ask_{code}_{uuid.uuid4()}"
+            session_id = f"{self._sanitize_session_part(message.platform)}_{self._sanitize_session_part(message.user_id)}:ask_{code}_{uuid.uuid4()}"
             result = executor.chat(
                 message=user_msg,
                 session_id=session_id,
@@ -273,8 +278,8 @@ class AskCommand(BotCommand):
         started_at = time.monotonic()
         overall_timeout_s = self._MULTI_ANALYZE_TIMEOUT_S
 
-        platform = message.platform
-        user_id = message.user_id
+        platform = self._sanitize_session_part(message.platform)
+        user_id = self._sanitize_session_part(message.user_id)
 
         def _run_one(stock_code: str) -> Tuple[str, Optional[Dict[str, Any]], Optional[str]]:
             try:
@@ -347,7 +352,7 @@ class AskCommand(BotCommand):
                 else:
                     errors[code] = "分析超时（未在 150 秒内完成）"
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            pool.shutdown(wait=True, cancel_futures=False)
 
         for code in codes:
             if code not in results and code not in errors:
@@ -672,4 +677,4 @@ class AskCommand(BotCommand):
             logger.warning("[AskCommand] Portfolio overlay failed: %s", exc)
             return ""
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            pool.shutdown(wait=True, cancel_futures=False)

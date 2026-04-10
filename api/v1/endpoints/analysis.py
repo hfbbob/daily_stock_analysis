@@ -467,6 +467,9 @@ def get_task_list(
 # GET /tasks/stream - SSE 实时推送
 # ============================================================
 
+_SSE_CONNECTIONS: dict = {"active": 0}
+_SSE_MAX_CONNECTIONS = 100
+
 @router.get(
     "/tasks/stream",
     responses={
@@ -491,21 +494,29 @@ async def task_stream():
     Returns:
         StreamingResponse: SSE 事件流
     """
+    _SSE_CONNECTIONS["active"] += 1
+    if _SSE_CONNECTIONS["active"] > _SSE_MAX_CONNECTIONS:
+        _SSE_CONNECTIONS["active"] -= 1
+        raise HTTPException(
+            status_code=503,
+            detail=f"SSE connection limit reached ({_SSE_MAX_CONNECTIONS}), try again later.",
+        )
+
     async def event_generator():
         task_queue = get_task_queue()
         event_queue: asyncio.Queue = asyncio.Queue()
-        
+
         # 发送连接成功事件
         yield _format_sse_event("connected", {"message": "Connected to task stream"})
-        
+
         # 发送当前进行中的任务
         pending_tasks = task_queue.list_pending_tasks()
         for task in pending_tasks:
             yield _format_sse_event("task_created", task.to_dict())
-        
+
         # 订阅任务事件
         task_queue.subscribe(event_queue)
-        
+
         try:
             while True:
                 try:
@@ -522,6 +533,7 @@ async def task_stream():
             raise
         finally:
             task_queue.unsubscribe(event_queue)
+            _SSE_CONNECTIONS["active"] -= 1
     
     return StreamingResponse(
         event_generator(),

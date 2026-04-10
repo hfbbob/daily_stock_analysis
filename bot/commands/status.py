@@ -42,6 +42,10 @@ class StatusCommand(BotCommand):
     def usage(self) -> str:
         return "/status"
     
+    @property
+    def admin_only(self) -> bool:
+        return True
+    
     def execute(self, message: BotMessage, args: List[str]) -> BotResponse:
         """执行状态命令"""
         from src.config import get_config

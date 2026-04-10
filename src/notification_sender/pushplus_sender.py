@@ -60,7 +60,7 @@ class PushplusSender:
             logger.warning("PushPlus Token 未配置，跳过推送")
             return False
 
-        api_url = "http://www.pushplus.plus/send"
+        api_url = "https://www.pushplus.plus/send"
 
         if title is None:
             date_str = datetime.now().strftime('%Y-%m-%d')
@@ -97,10 +97,19 @@ class PushplusSender:
         if self._pushplus_topic:
             payload["topic"] = self._pushplus_topic
 
-        response = requests.post(api_url, json=payload, timeout=10)
+        try:
+            response = requests.post(api_url, json=payload, timeout=10)
+        except requests.RequestException as e:
+            logger.error(f"PushPlus 请求异常: {e}")
+            return False
 
         if response.status_code == 200:
-            result = response.json()
+            try:
+                result = response.json()
+            except ValueError as e:
+                logger.error(f"PushPlus 响应解析失败: {e}")
+                return False
+
             if result.get('code') == 200:
                 logger.info("PushPlus 消息发送成功")
                 return True

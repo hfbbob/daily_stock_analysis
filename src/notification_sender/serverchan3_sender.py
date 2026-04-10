@@ -94,8 +94,7 @@ class Serverchan3Sender:
                 logger.info(f"Server酱3 消息发送成功: {result}")
                 return True
             else:
-                logger.error(f"Server酱3 请求失败: HTTP {response.status_code}")
-                logger.error(f"响应内容: {response.text}")
+                logger.error("Server酱3 请求失败: HTTP %s, body: %.200s", response.status_code, response.text)
                 return False
 
         except Exception as e:
