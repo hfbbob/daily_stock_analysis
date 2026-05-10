@@ -342,7 +342,7 @@ const ChatPage: React.FC = () => {
     URL.revokeObjectURL(url);
   }, []);
 
-  const getCurrentStage = (steps: ProgressStep[]): string => {
+  const getCurrentStage = useCallback((steps: ProgressStep[]): string => {
     if (steps.length === 0) return '正在连接...';
     const last = steps[steps.length - 1];
     if (last.type === 'thinking') return last.message || 'AI 正在思考...';
@@ -353,9 +353,9 @@ const ChatPage: React.FC = () => {
     if (last.type === 'generating')
       return last.message || '正在生成最终分析...';
     return '处理中...';
-  };
+  }, []);
 
-  const renderThinkingBlock = (msg: Message) => {
+  const renderThinkingBlock = useCallback((msg: Message) => {
     if (!msg.thinkingSteps || msg.thinkingSteps.length === 0) return null;
     const isExpanded = expandedThinking.has(msg.id);
     const toolSteps = msg.thinkingSteps.filter((s) => s.type === 'tool_done');
@@ -390,9 +390,9 @@ const ChatPage: React.FC = () => {
         </span>
       </button>
     );
-  };
+  }, [expandedThinking]);
 
-  const renderThinkingDetails = (steps: ProgressStep[]) => (
+  const renderThinkingDetails = useCallback((steps: ProgressStep[]) => (
     <div className="mb-3 pl-5 border-l border-border/40 space-y-1.5 animate-fade-in">
       {steps.map((step, idx) => {
         let statusClass = 'chat-progress-item-muted';
@@ -426,7 +426,7 @@ const ChatPage: React.FC = () => {
         );
       })}
     </div>
-  );
+  ), []);
 
   const sidebarContent = (
     <>

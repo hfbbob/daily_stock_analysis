@@ -52,6 +52,7 @@ from sqlalchemy.orm import (
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from src.config import get_config
+from src.utils.data_processing import analyze_ma_status
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -824,9 +825,12 @@ class DatabaseManager:
     def get_session(self) -> Session:
         """
         获取数据库 Session
-        
+
+        返回的 Session 应当在使用后关闭。推荐使用 ``session_scope()``
+        上下文管理器，或手动在 ``try/finally`` 中调用 ``session.close()``。
+
         使用示例:
-            with db.get_session() as session:
+            with db.session_scope() as session:
                 # 执行查询
                 session.commit()  # 如果需要
         """
@@ -835,12 +839,7 @@ class DatabaseManager:
                 "DatabaseManager 未正确初始化。"
                 "请确保通过 DatabaseManager.get_instance() 获取实例。"
             )
-        session = self._SessionLocal()
-        try:
-            return session
-        except Exception:
-            session.close()
-            raise
+        return self._SessionLocal()
 
     @contextmanager
     def session_scope(self):
@@ -1636,24 +1635,7 @@ class DatabaseManager:
         - 空头排列：close < ma5 < ma10 < ma20
         - 震荡整理：其他情况
         """
-        # 注意：这里的均线形态判断基于“close/ma5/ma10/ma20”静态比较，
-        # 未考虑均线拐点、斜率、或不同数据源复权口径差异。
-        # 该行为目前保留（按需求不改逻辑）。
-        close = data.close or 0
-        ma5 = data.ma5 or 0
-        ma10 = data.ma10 or 0
-        ma20 = data.ma20 or 0
-        
-        if close > ma5 > ma10 > ma20 > 0:
-            return "多头排列 📈"
-        elif close < ma5 < ma10 < ma20 and ma20 > 0:
-            return "空头排列 📉"
-        elif close > ma5 and ma5 > ma10:
-            return "短期向好 🔼"
-        elif close < ma5 and ma5 < ma10:
-            return "短期走弱 🔽"
-        else:
-            return "震荡整理 ↔️"
+        return analyze_ma_status(data.close or 0, data.ma5 or 0, data.ma10 or 0, data.ma20 or 0)
 
     @staticmethod
     def _parse_published_date(value: Optional[str]) -> Optional[datetime]:

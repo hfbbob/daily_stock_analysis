@@ -781,6 +781,7 @@ class Config:
     )
     _BOOTSTRAP_RUNTIME_ENV_OVERRIDES_CAPTURED = False
     _BOOTSTRAP_RUNTIME_ENV_OVERRIDES = frozenset()
+    _ENV_FILE_CACHE: Optional[Dict[str, Optional[str]]] = None
 
     def __post_init__(self) -> None:
         _log = logging.getLogger(__name__)
@@ -837,6 +838,7 @@ class Config:
         3. 代码中的默认值
         """
         cls._capture_bootstrap_runtime_env_overrides()
+        cls._ENV_FILE_CACHE = None
         preexisting_report_language = os.environ.get("REPORT_LANGUAGE")
 
         # 确保环境变量已加载
@@ -1697,10 +1699,19 @@ class Config:
 
     @classmethod
     def _get_env_file_value(cls, key: str) -> Optional[str]:
-        """Read one config key directly from the active `.env` file."""
+        """Read one config key directly from the active `.env` file.
+
+        Uses a per-load cache so that the .env file is read at most once
+        during a single ``_load_from_env()`` call, avoiding redundant I/O
+        when multiple config keys need file-backed resolution.
+        """
+        if cls._ENV_FILE_CACHE is not None:
+            return cls._ENV_FILE_CACHE.get(key)
+
         env_file = os.getenv("ENV_FILE")
         env_path = Path(env_file) if env_file else (Path(__file__).parent.parent / ".env")
         if not env_path.exists():
+            cls._ENV_FILE_CACHE = {}
             return None
 
         try:
@@ -1712,12 +1723,15 @@ class Config:
                 key,
                 exc,
             )
+            cls._ENV_FILE_CACHE = {}
             return None
 
-        value = env_values.get(key)
-        if value is None:
-            return None
-        return str(value)
+        cls._ENV_FILE_CACHE = {
+            k: (str(v) if v is not None else None)
+            for k, v in env_values.items()
+            if k is not None
+        }
+        return cls._ENV_FILE_CACHE.get(key)
 
     @classmethod
     def _resolve_env_value(
@@ -1901,6 +1915,7 @@ class Config:
         cls._instance = None
         cls._BOOTSTRAP_RUNTIME_ENV_OVERRIDES_CAPTURED = False
         cls._BOOTSTRAP_RUNTIME_ENV_OVERRIDES = frozenset()
+        cls._ENV_FILE_CACHE = None
 
     def has_searxng_enabled(self) -> bool:
         """Whether SearXNG fallback is enabled via self-hosted or public mode."""

@@ -23,23 +23,20 @@ from src.services.system_config_service import SystemConfigService
 def get_db() -> Generator[Session, None, None]:
     """
     获取数据库 Session 依赖
-    
+
     使用 FastAPI 依赖注入机制，确保请求结束后自动关闭 Session
-    
+
     Yields:
         Session: SQLAlchemy Session 对象
-        
+
     Example:
         @router.get("/items")
         async def get_items(db: Session = Depends(get_db)):
             ...
     """
     db_manager = DatabaseManager.get_instance()
-    session = db_manager.get_session()
-    try:
+    with db_manager.session_scope() as session:
         yield session
-    finally:
-        session.close()
 
 
 def get_config_dep() -> Config:
